@@ -4,6 +4,12 @@ Lưu Quang Lực · dtc245200349 · CNTT K23E
 
 Mỗi địa chỉ có một job. Hai worker chia việc với prefetch 1 và ACK sau commit. Khi broker lỗi, API giữ Pending trong PostgreSQL và thử kết nối lại. Job quá 2 phút chưa xong có thể phát lại. Khóa dòng giúp bỏ qua việc đã hoàn tất. SMTP và PostgreSQL không chung giao dịch nên vẫn có rủi ro gửi trùng nếu sập ngay sau SMTP.
 
+## Giao diện NotifyLab Studio
+
+Mở Docker Desktop rồi nhấn đúp **Chay.cmd** để mở [NotifyLab Studio](http://127.0.0.1:18106/). Chọn **Tạo chiến dịch → Điền ví dụ → Tạo bản nháp → Bắt đầu gửi**. Địa chỉ retry+ sẽ lỗi lần đầu. Chọn **Gửi lại thư lỗi** và xem 3 thư trong [Mailpit](http://localhost:18168). Dữ liệu cũ chưa có ngày tạo sẽ hiển thị dấu gạch ngang.
+
+Web đọc trạng thái qua REST mỗi 3 giây. Để thử SignalR, GraphQL và gRPC bằng console, chạy `./Chay.ps1 -Demo`. Chỉ sử dụng dữ liệu thử trên máy cá nhân.
+
 ## Chạy thử
 Cần .NET SDK 10, Docker Desktop Linux containers và PowerShell 7. Trong thư mục tuần chạy `./Chay.ps1` hoặc dùng các lệnh sau.
 
@@ -23,3 +29,4 @@ Xem thư tại http://localhost:18168 và RabbitMQ tại http://localhost:18167 
 ## Minh chứng
 
 [Log chạy client](ket-qua.txt). Lỗi FIELDS_ON_CORRECT_TYPE là ca cố ý truy vấn trường không tồn tại. Mã 400 là kết quả thử tiêu đề vượt giới hạn. [Thử dừng và bật lại worker](phuc-hoi.json). Lần start đầu trả 202, lần hai trả 409. Hai việc chờ được xử lý hết sau khi bật lại. Mailpit có tổng cộng 5 thư gồm 3 từ client và 2 từ ca phục hồi.
+

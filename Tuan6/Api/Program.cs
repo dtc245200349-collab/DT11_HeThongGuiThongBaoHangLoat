@@ -13,6 +13,8 @@ b.Services.AddSignalR();
 b.Services.AddGrpcClient<Policy.PolicyClient>(o => o.Address = new Uri(b.Configuration["POLICY"]!));
 
 var app = b.Build();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 await using (var init = db.CreateCommand("""
     CREATE TABLE IF NOT EXISTS campaigns(
         id uuid PRIMARY KEY, name text, subject text, body text, started bool DEFAULT false);
@@ -20,6 +22,8 @@ await using (var init = db.CreateCommand("""
         id uuid PRIMARY KEY, campaign uuid REFERENCES campaigns, email text,
         status text DEFAULT 'Pending', attempts int DEFAULT 0, worker text, error text,
         queued timestamptz, UNIQUE(campaign,email));
+    ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS created_at timestamptz;
+    ALTER TABLE campaigns ALTER COLUMN created_at SET DEFAULT now();
     CREATE OR REPLACE VIEW summary AS
         SELECT c.id, c.name, c.started, count(*)::int total,
         count(*) FILTER(WHERE status='Pending')::int pending,
@@ -81,18 +85,18 @@ app.MapPost("/graphql", GraphEndpoint.Run);
 app.Run();
 
 record Draft(string Name, string Subject, string Body, string[] Recipients);
-record Summary(Guid Id, string Name, bool Started, int Total, int Pending, int Sent, int Failed);
+record Summary(Guid Id, string Name, bool Started, int Total, int Pending, int Sent, int Failed, string Subject, DateTime? CreatedAt);
 
 static class Store
 {
     public static async Task<List<Summary>> List(NpgsqlDataSource db, Guid? id = null)
     {
-        await using var cmd = db.CreateCommand("SELECT * FROM summary" + (id.HasValue ? " WHERE id=@id" : ""));
+        await using var cmd = db.CreateCommand("SELECT s.*,c.subject,c.created_at FROM summary s JOIN campaigns c USING(id)" + (id.HasValue ? " WHERE s.id=@id" : " ORDER BY c.created_at DESC NULLS LAST,s.id"));
         if (id.HasValue) cmd.Parameters.AddWithValue("id",id.Value);
         await using var r = await cmd.ExecuteReaderAsync();
         List<Summary> rows = [];
         while (await r.ReadAsync())
-            rows.Add(new(r.GetGuid(0),r.GetString(1),r.GetBoolean(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt32(6)));
+            rows.Add(new(r.GetGuid(0),r.GetString(1),r.GetBoolean(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt32(6),r.GetString(7),r.IsDBNull(8) ? null : r.GetDateTime(8)));
         return rows;
     }
 
@@ -111,3 +115,4 @@ class ProgressHub : Hub
 {
     public Task Watch(Guid id) => Groups.AddToGroupAsync(Context.ConnectionId,id.ToString());
 }
+
